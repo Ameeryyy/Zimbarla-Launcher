@@ -7139,8 +7139,6 @@
           html.intro-locked,
           body.intro-locked {
             overflow: hidden !important;
-            height: 100vh !important;
-            height: 100dvh !important;
             overscroll-behavior: none !important;
           }
 
@@ -7179,7 +7177,21 @@
           main > footer {
             position: relative;
             z-index: 1;
-            transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+            contain: layout style;
+            content-visibility: visible !important;
+            transition: opacity 0.58s cubic-bezier(0.22, 1, 0.36, 1);
+          }
+
+          .hero-heading-block {
+            contain: layout style;
+          }
+
+          .hero-container,
+          .platform-visual,
+          .updates-container,
+          .footer-center-wrap {
+            transform: translateZ(0);
+            backface-visibility: hidden;
           }
 
           body.is-intro-view main > section:not(#intro),
@@ -7190,9 +7202,53 @@
 
           body.is-intro-view.is-prewarming main > section:not(#intro),
           body.is-intro-view.is-prewarming main > footer {
-            opacity: 0.001 !important;
+            opacity: 0.002 !important;
             pointer-events: none !important;
             transition: none !important;
+          }
+
+          .modal-overlay {
+            transition:
+              opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 0.34s;
+          }
+
+          .modal-overlay.is-open {
+            visibility: visible !important;
+            transition:
+              opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 0s;
+          }
+
+          .modal-overlay:not(.is-open) {
+            visibility: hidden !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+          }
+
+          .profile-drawer-overlay {
+            transition:
+              opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 0.36s;
+          }
+
+          .profile-drawer-overlay.is-open {
+            visibility: visible !important;
+            transition:
+              opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0s linear 0s;
+          }
+
+          .profile-drawer-overlay:not(.is-open) {
+            visibility: hidden !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+          }
+
+          .toast:not(.is-visible) {
+            visibility: hidden !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
           }
 
           .fog-stage {
@@ -7396,8 +7452,8 @@
           };
         }
 
-        const FOG_W = 160;
-        const FOG_H = 90;
+        const FOG_W = 96;
+        const FOG_H = 54;
         let fogCanvas = null;
         let fogCtx = null;
 
@@ -7407,6 +7463,7 @@
           fogCanvas.height = FOG_H;
           fogCanvas.className = "fog-canvas-gpu";
           fogCanvas.setAttribute("aria-hidden", "true");
+          fogCanvas.setAttribute("data-brain-display", "true");
           const vignetteEl = fogStageEl.querySelector(".fog-vignette");
           if (vignetteEl) {
             fogStageEl.insertBefore(fogCanvas, vignetteEl);
@@ -7453,16 +7510,16 @@
         function renderFogCanvasFrame(nowMs, forceImmediate) {
           if (!fogCtx) return;
           const now = nowMs || performance.now();
-          if (!forceImmediate && now - lastFogFrameMs < 32) {
+          if (!forceImmediate && now - lastFogFrameMs < 42) {
             return;
           }
           const dtSec = lastFogFrameMs
             ? Math.min(0.1, (now - lastFogFrameMs) / 1000)
-            : 0.033;
+            : 0.042;
           lastFogFrameMs = now;
           fogTimeSec += dtSec;
 
-          const blend = forceImmediate ? 1 : 1 - Math.exp(-dtSec * 2.4);
+          const blend = forceImmediate ? 1 : 1 - Math.exp(-dtSec * 2.5);
           lerpRgbArr(currentFogRgb.base, targetFogRgb.base, blend);
           lerpRgbArr(currentFogRgb.c1, targetFogRgb.c1, blend);
           lerpRgbArr(currentFogRgb.c2, targetFogRgb.c2, blend);
@@ -7511,16 +7568,15 @@
           fogCtx.globalCompositeOperation = "source-over";
         }
 
-        let fogLoopId = null;
         function tickFogLoop(now) {
           if (!document.hidden) {
             renderFogCanvasFrame(now, false);
           }
-          fogLoopId = requestAnimationFrame(tickFogLoop);
+          requestAnimationFrame(tickFogLoop);
         }
 
         renderFogCanvasFrame(performance.now(), true);
-        fogLoopId = requestAnimationFrame(tickFogLoop);
+        requestAnimationFrame(tickFogLoop);
 
         let lastActiveScrollMs = 0;
         let lastAppliedGlowRgb = "";
@@ -7528,7 +7584,19 @@
         let glowSyncTimer = null;
         let isIntroMode = true;
         let isPageReadyForEnter = false;
+        let isBrandInCorner = false;
+        let hasCachedBrandPos = false;
         let cachedSectionBounds = [];
+
+        const rawPositionBrandInTopLeftCorner = positionBrandInTopLeftCorner;
+        positionBrandInTopLeftCorner = function (forceRecalc) {
+          if (!forceRecalc && hasCachedBrandPos && isBrandInCorner) {
+            return;
+          }
+          rawPositionBrandInTopLeftCorner();
+          hasCachedBrandPos = true;
+          isBrandInCorner = true;
+        };
 
         function refreshSectionBounds() {
           cachedSectionBounds = sections.map((sec) => {
@@ -7543,30 +7611,43 @@
           });
         }
 
-        function scheduleGlowRgbUpdate(rgbVal) {
+        function scheduleGlowRgbUpdate(rgbVal, forceImmediate) {
           if (!rgbVal || rgbVal === lastAppliedGlowRgb) return;
           pendingGlowRgb = rgbVal;
           clearTimeout(glowSyncTimer);
-          const isScrollingNow = Date.now() - lastActiveScrollMs < 180;
-          const waitMs = isScrollingNow ? 150 : 0;
-          if (waitMs === 0) {
+          if (forceImmediate) {
             lastAppliedGlowRgb = pendingGlowRgb;
             rootEl.style.setProperty("--glow-rgb", lastAppliedGlowRgb);
             return;
           }
+          if (isIntroMode && lastAppliedGlowRgb) {
+            return;
+          }
           glowSyncTimer = setTimeout(() => {
             glowSyncTimer = null;
+            if (Date.now() - lastActiveScrollMs < 240) {
+              scheduleGlowRgbUpdate(pendingGlowRgb, false);
+              return;
+            }
             if (pendingGlowRgb && pendingGlowRgb !== lastAppliedGlowRgb) {
               lastAppliedGlowRgb = pendingGlowRgb;
               rootEl.style.setProperty("--glow-rgb", lastAppliedGlowRgb);
             }
-          }, waitMs);
+          }, 260);
         }
 
         refreshSectionBounds();
-        window.addEventListener("resize", refreshSectionBounds, {
-          passive: true,
-        });
+        window.addEventListener(
+          "resize",
+          () => {
+            hasCachedBrandPos = false;
+            refreshSectionBounds();
+            if (!isIntroMode) {
+              positionBrandInTopLeftCorner(true);
+            }
+          },
+          { passive: true },
+        );
         window.addEventListener("load", refreshSectionBounds, {
           passive: true,
         });
@@ -7575,7 +7656,7 @@
           if (!palette) return;
           targetFogRgb = clonePaletteRgb(palette);
           if (palette.glowRgb) {
-            scheduleGlowRgbUpdate(palette.glowRgb);
+            scheduleGlowRgbUpdate(palette.glowRgb, !lastAppliedGlowRgb);
           }
         };
 
@@ -7583,7 +7664,7 @@
           stopAmbientFogCycle();
           applyFogPalette(AMBIENT_FOG_PALETTES[ambientFogIndex]);
           ambientFogTimer = setInterval(() => {
-            if (document.hidden || Date.now() - lastActiveScrollMs < 900) {
+            if (document.hidden || Date.now() - lastActiveScrollMs < 1100) {
               return;
             }
             let nextIdx = ambientFogIndex;
@@ -7592,7 +7673,7 @@
             }
             ambientFogIndex = nextIdx;
             applyFogPalette(AMBIENT_FOG_PALETTES[ambientFogIndex]);
-          }, 4800);
+          }, 5600);
         };
 
         getCenteredSectionIndex = function () {
@@ -7636,6 +7717,7 @@
           cancelProgrammaticScroll();
           clearAllIntentHovers();
           isIntroMode = true;
+          isBrandInCorner = false;
           rootEl.classList.add("intro-locked");
           document.body.classList.add("intro-locked", "is-intro-view");
           if (!isPageReadyForEnter) {
@@ -7649,9 +7731,6 @@
           currentSectionIndex = 0;
           baseSyncLayoutForSection(0);
           window.scrollTo(0, 0);
-          requestAnimationFrame(() => {
-            window.dispatchEvent(new Event("resize"));
-          });
         }
 
         function exitIntroMode(targetIndex) {
@@ -7662,28 +7741,26 @@
           );
           clearAllIntentHovers();
           isIntroMode = false;
+          isBrandInCorner = false;
           rootEl.classList.remove("intro-locked");
           document.body.classList.remove("intro-locked", "is-intro-view");
           document.body.classList.add("past-intro");
-          refreshSectionBounds();
           currentSectionIndex = destIndex;
           baseSyncLayoutForSection(destIndex);
+          if (pendingGlowRgb && pendingGlowRgb !== lastAppliedGlowRgb) {
+            scheduleGlowRgbUpdate(pendingGlowRgb, true);
+          }
           if (destIndex === 1) {
             window.scrollTo(0, 0);
           } else {
             baseScrollToSection(destIndex);
           }
-          requestAnimationFrame(() => {
-            window.dispatchEvent(new Event("resize"));
-          });
-          setTimeout(() => {
-            window.dispatchEvent(new Event("resize"));
-          }, 560);
         }
 
         syncLayoutForSection = function (index) {
           if (index === 0) {
             isIntroMode = true;
+            isBrandInCorner = false;
             rootEl.classList.add("intro-locked");
             document.body.classList.add("intro-locked", "is-intro-view");
             if (!isPageReadyForEnter) {
@@ -7842,14 +7919,24 @@
               void box.offsetHeight;
               box.getBoundingClientRect();
             });
+            document
+              .querySelectorAll(
+                "main .platform-btn, main .hero-heading, main .updates-title, main .footer-watermark, main svg",
+              )
+              .forEach((el) => {
+                el.getBoundingClientRect();
+              });
+            syncNavBrandSlotSize();
             refreshSectionBounds();
-            renderFogCanvasFrame(performance.now(), false);
+            renderFogCanvasFrame(performance.now(), true);
 
             requestAnimationFrame(() => {
               requestAnimationFrame(() => {
-                document.body.classList.remove("is-prewarming");
-                refreshSectionBounds();
-                resolve();
+                requestAnimationFrame(() => {
+                  document.body.classList.remove("is-prewarming");
+                  refreshSectionBounds();
+                  resolve();
+                });
               });
             });
           });
@@ -7899,8 +7986,9 @@
                     scrollCueBtn.querySelector(".intro-cue-ready");
                   const loadingStage =
                     scrollCueBtn.querySelector(".intro-cue-loading");
-                  if (readyStage)
+                  if (readyStage) {
                     readyStage.setAttribute("aria-hidden", "false");
+                  }
                   if (loadingStage) {
                     loadingStage.setAttribute("aria-hidden", "true");
                   }
