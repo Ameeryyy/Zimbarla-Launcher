@@ -4880,6 +4880,898 @@
           loopId = requestAnimationFrame(loop);
         }
       }
+
+      (function initOfflineSimulatorEnhancements() {
+        if (window.__offlineSimEnhancementsReady) return;
+        window.__offlineSimEnhancementsReady = true;
+
+        const enhanceStyle = document.createElement("style");
+        enhanceStyle.id = "offlineSimEnhancementsStyle";
+        enhanceStyle.textContent = `
+          .stat-card.highlight {
+            position: relative;
+            padding: 15px 38px 13px;
+            cursor: pointer;
+            user-select: none;
+            overflow: hidden;
+            transition:
+              background-color 0.4s ease,
+              border-color 0.4s ease,
+              box-shadow 0.4s ease,
+              height 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+          }
+
+          .highlight-nav-btn {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.8);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            z-index: 3;
+            padding: 0;
+            transition:
+              background-color 0.3s ease,
+              border-color 0.3s ease,
+              color 0.3s ease,
+              transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              box-shadow 0.3s ease;
+          }
+
+          .highlight-nav-btn.is-prev {
+            left: 10px;
+          }
+
+          .highlight-nav-btn.is-next {
+            right: 10px;
+          }
+
+          .highlight-nav-btn svg {
+            width: 14px;
+            height: 14px;
+            fill: currentColor;
+            pointer-events: none;
+          }
+
+          .highlight-nav-btn:hover {
+            background: #ffffff;
+            border-color: #ffffff;
+            color: #110d1b;
+            transform: translateY(-50%) scale(1.08);
+            box-shadow: 0 0 14px rgba(255, 255, 255, 0.45);
+          }
+
+          .highlight-nav-btn:active {
+            transform: translateY(-50%) scale(0.94);
+          }
+
+          .highlight-slide-stage {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            opacity: 1;
+            transform: translateX(0) scale(1);
+            transition:
+              opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+          }
+
+          .highlight-slide-stage.slide-out-left {
+            opacity: 0;
+            transform: translateX(-14px) scale(0.97);
+          }
+
+          .highlight-slide-stage.slide-out-right {
+            opacity: 0;
+            transform: translateX(14px) scale(0.97);
+          }
+
+          .highlight-slide-stage.slide-in-left {
+            opacity: 0;
+            transform: translateX(14px) scale(0.97);
+            transition: none !important;
+          }
+
+          .highlight-slide-stage.slide-in-right {
+            opacity: 0;
+            transform: translateX(-14px) scale(0.97);
+            transition: none !important;
+          }
+
+          .highlight-sub-meta {
+            margin-top: 5px;
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            color: var(--c-cyan);
+            opacity: 0.88;
+            min-height: 13px;
+            font-variant-numeric: tabular-nums;
+          }
+
+          .highlight-dots {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            margin-top: 9px;
+            z-index: 3;
+          }
+
+          .highlight-dot {
+            width: 5px;
+            height: 5px;
+            padding: 0;
+            border: none;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.28);
+            cursor: pointer;
+            transition:
+              width 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.34s ease,
+              box-shadow 0.34s ease;
+          }
+
+          .highlight-dot.is-active {
+            width: 16px;
+            background: #ffffff;
+            box-shadow: 0 0 10px rgba(var(--glow-rgb), 0.85);
+          }
+
+          .highlight-time-sep {
+            display: inline-block;
+            margin: 0 2px;
+            line-height: 1;
+            transform: translateY(-1px);
+          }
+
+          .history-sort-bar {
+            gap: 6px;
+          }
+
+          .btn-sort-tab {
+            padding: 9px 6px;
+            font-size: 9.5px;
+            letter-spacing: 0.08em;
+            white-space: nowrap;
+          }
+
+          .sort-tab-label {
+            display: inline-block;
+            opacity: 1;
+            transform: translateY(0);
+            transition:
+              opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+          }
+
+          .sort-tab-label.is-swapping {
+            opacity: 0;
+            transform: translateY(3px);
+          }
+
+          .game-hud-left {
+            flex-wrap: nowrap;
+            white-space: nowrap;
+            transition:
+              padding 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.38s ease,
+              border-color 0.38s ease,
+              box-shadow 0.38s ease;
+          }
+
+          #liveScoreOdometer .odometer-digit {
+            transition:
+              width 0.44s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.4s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+            transform: scale(1);
+            will-change: width, opacity, transform;
+          }
+
+          #liveScoreOdometer .odometer-digit.is-entering,
+          #liveScoreOdometer .odometer-digit.is-collapsing {
+            width: 0px !important;
+            opacity: 0 !important;
+            transform: scale(0.76) !important;
+          }
+
+          #fullScreenGame {
+            transition:
+              opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 0.5s ease;
+          }
+
+          #gameCanvas {
+            position: relative;
+            z-index: 1;
+            transition:
+              filter 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+            will-change: filter, opacity;
+          }
+
+          .game-canvas-blur-veil {
+            position: absolute;
+            inset: 0;
+            z-index: 1000;
+            pointer-events: none;
+            background: radial-gradient(
+              circle at 50% 50%,
+              rgba(10, 7, 18, 0.78) 0%,
+              rgba(5, 4, 10, 0.92) 100%
+            );
+            backdrop-filter: blur(30px);
+            -webkit-backdrop-filter: blur(30px);
+            opacity: 0;
+            visibility: hidden;
+            transition:
+              opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0.42s ease;
+          }
+
+          #fullScreenGame.is-canvas-blurred #gameCanvas {
+            filter: blur(28px) brightness(0.14);
+            opacity: 0.25;
+            transform: scale(1.03);
+          }
+
+          #fullScreenGame.is-canvas-blurred .game-canvas-blur-veil {
+            opacity: 1;
+            visibility: visible;
+          }
+
+          .game-msg-overlay {
+            z-index: 1004;
+            transform: translate(-50%, -50%) scale(0.94);
+            transition:
+              opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.5s ease;
+          }
+
+          .game-msg-overlay.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+          }
+        `;
+        document.head.appendChild(enhanceStyle);
+
+        const fullScreenGameEl = document.getElementById("fullScreenGame");
+        if (
+          fullScreenGameEl &&
+          !document.getElementById("gameCanvasBlurVeil")
+        ) {
+          const blurVeil = document.createElement("div");
+          blurVeil.id = "gameCanvasBlurVeil";
+          blurVeil.className = "game-canvas-blur-veil";
+          blurVeil.setAttribute("aria-hidden", "true");
+          fullScreenGameEl.insertBefore(blurVeil, fullScreenGameEl.firstChild);
+        }
+
+        function setGameCanvasBlurred(blurred) {
+          if (!fullScreenGameEl) return;
+          fullScreenGameEl.classList.toggle(
+            "is-canvas-blurred",
+            Boolean(blurred),
+          );
+        }
+
+        const baseStopPlayTimer = stopPlayTimer;
+        stopPlayTimer = function (commitElapsed = true) {
+          baseStopPlayTimer(commitElapsed);
+          setGameCanvasBlurred(true);
+        };
+
+        const baseStartPlayTimer = startPlayTimer;
+        startPlayTimer = function () {
+          baseStartPlayTimer();
+          setGameCanvasBlurred(false);
+        };
+
+        setGameCanvasBlurred(true);
+
+        const HIGHLIGHT_MODES = [
+          { key: "best", label: "HIGH SCORE • FASTEST", kind: "score" },
+          { key: "maxScore", label: "HIGHEST SCORE", kind: "score" },
+          { key: "minScore", label: "LOWEST SCORE", kind: "score" },
+          { key: "minTime", label: "LEAST TIME", kind: "time" },
+          { key: "maxTime", label: "MOST TIME", kind: "time" },
+        ];
+
+        let highlightModeIndex = 0;
+        let isHighlightSwitching = false;
+        let highlightSwapTimer = null;
+        let highlightUnlockTimer = null;
+        let bestBtnLabelTimer = null;
+        let lastBestDirection = "best-desc";
+
+        function normalizeMatchEntry(entry, idx) {
+          const sc =
+            typeof entry === "object" && entry !== null
+              ? Math.max(0, Number(entry.score) || 0)
+              : Math.max(0, Number(entry) || 0);
+          const hasDur =
+            typeof entry === "object" &&
+            entry !== null &&
+            typeof entry.duration === "number" &&
+            Number.isFinite(entry.duration);
+          const durSec = hasDur
+            ? Math.max(0, Math.floor(entry.duration))
+            : null;
+          const hasMs =
+            typeof entry === "object" &&
+            entry !== null &&
+            typeof entry.durationMs === "number" &&
+            Number.isFinite(entry.durationMs);
+          const durMs = hasMs
+            ? Math.max(0, entry.durationMs)
+            : durSec !== null
+              ? durSec * 1000
+              : null;
+          const effSec = durMs !== null ? Math.max(1, durMs / 1000) : 1;
+          const rate = sc > 0 ? sc / effSec : 0;
+          return {
+            matchNum: idx + 1,
+            score: sc,
+            duration: durSec,
+            durationMs: durMs,
+            hasDuration: hasDur,
+            rate: rate,
+          };
+        }
+
+        function getNormalizedMatches() {
+          return matchHistory.map((entry, idx) =>
+            normalizeMatchEntry(entry, idx),
+          );
+        }
+
+        function compareBestRun(a, b) {
+          if (Math.abs(b.rate - a.rate) > 1e-9) {
+            return b.rate - a.rate;
+          }
+          if (b.score !== a.score) {
+            return b.score - a.score;
+          }
+          const aDur = a.durationMs !== null ? a.durationMs : Infinity;
+          const bDur = b.durationMs !== null ? b.durationMs : Infinity;
+          if (aDur !== bDur) {
+            return aDur - bDur;
+          }
+          return b.matchNum - a.matchNum;
+        }
+
+        function computeHighlightMetrics() {
+          const list = getNormalizedMatches();
+          if (list.length === 0) {
+            return {
+              best: { score: highScore, duration: null, matchNum: null },
+              maxScore: { score: highScore, duration: null, matchNum: null },
+              minScore: { score: 0, duration: null, matchNum: null },
+              minTime: { score: 0, duration: null, matchNum: null },
+              maxTime: { score: 0, duration: null, matchNum: null },
+            };
+          }
+
+          const bestSorted = list.slice().sort(compareBestRun);
+          const maxScoreSorted = list.slice().sort((a, b) => {
+            if (b.score !== a.score) return b.score - a.score;
+            const aDur = a.durationMs !== null ? a.durationMs : Infinity;
+            const bDur = b.durationMs !== null ? b.durationMs : Infinity;
+            if (aDur !== bDur) return aDur - bDur;
+            return b.matchNum - a.matchNum;
+          });
+          const minScoreSorted = list.slice().sort((a, b) => {
+            if (a.score !== b.score) return a.score - b.score;
+            const aDur = a.durationMs !== null ? a.durationMs : -1;
+            const bDur = b.durationMs !== null ? b.durationMs : -1;
+            if (bDur !== aDur) return bDur - aDur;
+            return b.matchNum - a.matchNum;
+          });
+
+          const timedList = list.filter((m) => m.hasDuration);
+          const timePool = timedList.length > 0 ? timedList : list;
+          const minTimeSorted = timePool.slice().sort((a, b) => {
+            const aDur = a.durationMs !== null ? a.durationMs : Infinity;
+            const bDur = b.durationMs !== null ? b.durationMs : Infinity;
+            if (aDur !== bDur) return aDur - bDur;
+            if (b.score !== a.score) return b.score - a.score;
+            return b.matchNum - a.matchNum;
+          });
+          const maxTimeSorted = timePool.slice().sort((a, b) => {
+            const aDur = a.durationMs !== null ? a.durationMs : -1;
+            const bDur = b.durationMs !== null ? b.durationMs : -1;
+            if (bDur !== aDur) return bDur - aDur;
+            if (b.score !== a.score) return b.score - a.score;
+            return b.matchNum - a.matchNum;
+          });
+
+          return {
+            best: bestSorted[0],
+            maxScore: maxScoreSorted[0],
+            minScore: minScoreSorted[0],
+            minTime: minTimeSorted[0],
+            maxTime: maxTimeSorted[0],
+          };
+        }
+
+        const highlightCardEl = document.querySelector(".stat-card.highlight");
+        let highlightStageEl = null;
+        let highlightValEl = null;
+        let highlightLblEl = null;
+        let highlightMetaEl = null;
+        let highlightDotsWrap = null;
+
+        if (highlightCardEl) {
+          highlightCardEl.innerHTML = `
+            <button type="button" class="highlight-nav-btn is-prev" id="highlightPrevBtn" aria-label="Previous Stat">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z"/></svg>
+            </button>
+            <div class="highlight-slide-stage" id="highlightSlideStage">
+              <div class="stat-val" id="highlightValDisplay" data-brain-display="true"></div>
+              <div class="stat-lbl" id="highlightLblDisplay">HIGH SCORE • FASTEST</div>
+              <div class="highlight-sub-meta" id="highlightMetaDisplay">NO MATCHES YET</div>
+            </div>
+            <button type="button" class="highlight-nav-btn is-next" id="highlightNextBtn" aria-label="Next Stat">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z"/></svg>
+            </button>
+            <div class="highlight-dots" id="highlightDotsWrap">
+              ${HIGHLIGHT_MODES.map(
+                (m, idx) =>
+                  `<button type="button" class="highlight-dot${idx === 0 ? " is-active" : ""}" data-hl-idx="${idx}" aria-label="${m.label}"></button>`,
+              ).join("")}
+            </div>
+          `;
+
+          highlightStageEl = document.getElementById("highlightSlideStage");
+          highlightValEl = document.getElementById("highlightValDisplay");
+          highlightLblEl = document.getElementById("highlightLblDisplay");
+          highlightMetaEl = document.getElementById("highlightMetaDisplay");
+          highlightDotsWrap = document.getElementById("highlightDotsWrap");
+
+          const prevBtn = document.getElementById("highlightPrevBtn");
+          const nextBtn = document.getElementById("highlightNextBtn");
+
+          if (prevBtn) {
+            prevBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              stepHighlightMode(-1);
+            });
+          }
+
+          if (nextBtn) {
+            nextBtn.addEventListener("click", (e) => {
+              e.stopPropagation();
+              stepHighlightMode(1);
+            });
+          }
+
+          if (highlightDotsWrap) {
+            highlightDotsWrap
+              .querySelectorAll(".highlight-dot")
+              .forEach((dotBtn) => {
+                dotBtn.addEventListener("click", (e) => {
+                  e.stopPropagation();
+                  const idx = Number(dotBtn.dataset.hlIdx);
+                  if (!Number.isNaN(idx) && idx !== highlightModeIndex) {
+                    const dir = idx > highlightModeIndex ? 1 : -1;
+                    switchHighlightModeTo(idx, dir);
+                  }
+                });
+              });
+          }
+
+          highlightCardEl.addEventListener("click", (e) => {
+            if (
+              e.target.closest(".highlight-nav-btn") ||
+              e.target.closest(".highlight-dot")
+            ) {
+              return;
+            }
+            const rect = highlightCardEl.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            stepHighlightMode(clickX < rect.width * 0.5 ? -1 : 1);
+          });
+        }
+
+        function renderTimeInsideHighlightVal(container, seconds) {
+          if (!container) return;
+          const formatted =
+            seconds !== null ? formatPlayDuration(seconds) : "00:00";
+          container.innerHTML = "";
+          for (let i = 0; i < formatted.length; i++) {
+            const ch = formatted[i];
+            if (ch === ":") {
+              const sep = document.createElement("span");
+              sep.className = "highlight-time-sep";
+              sep.textContent = ":";
+              container.appendChild(sep);
+            } else {
+              const d = document.createElement("div");
+              d.className = "odometer-digit odometer-stat";
+              d.dataset.val = ch;
+              d.textContent = ch;
+              container.appendChild(d);
+            }
+          }
+        }
+
+        function renderHighlightDots() {
+          if (!highlightDotsWrap) return;
+          highlightDotsWrap
+            .querySelectorAll(".highlight-dot")
+            .forEach((dotBtn) => {
+              const idx = Number(dotBtn.dataset.hlIdx);
+              dotBtn.classList.toggle("is-active", idx === highlightModeIndex);
+            });
+        }
+
+        function applyHighlightCardContent(animateDigits) {
+          if (!highlightValEl || !highlightLblEl || !highlightMetaEl) return;
+          const mode =
+            HIGHLIGHT_MODES[highlightModeIndex] || HIGHLIGHT_MODES[0];
+          const metrics = computeHighlightMetrics();
+          const item = metrics[mode.key] || {
+            score: 0,
+            duration: null,
+            matchNum: null,
+          };
+
+          highlightLblEl.textContent = mode.label;
+
+          if (mode.kind === "time") {
+            renderTimeInsideHighlightVal(highlightValEl, item.duration);
+            if (item.matchNum !== null) {
+              highlightMetaEl.textContent = `SCORE ${item.score} • MATCH ${item.matchNum}`;
+            } else {
+              highlightMetaEl.textContent = "NO MATCHES YET";
+            }
+          } else {
+            if (!animateDigits) {
+              highlightValEl.innerHTML = "";
+            }
+            baseUpdateOdometerNumber(
+              highlightValEl,
+              item.score,
+              "odometer-stat",
+              false,
+            );
+            if (item.matchNum !== null) {
+              const timePart =
+                item.duration !== null
+                  ? `TIME ${formatPlayDuration(item.duration)} • `
+                  : "";
+              highlightMetaEl.textContent = `${timePart}MATCH ${item.matchNum}`;
+            } else {
+              highlightMetaEl.textContent = "NO MATCHES YET";
+            }
+          }
+
+          renderHighlightDots();
+        }
+
+        function switchHighlightModeTo(nextIndex, direction) {
+          if (
+            isAnyNavigationLocked() ||
+            isModalOpen() ||
+            isHighlightSwitching ||
+            !highlightStageEl
+          ) {
+            return;
+          }
+          const total = HIGHLIGHT_MODES.length;
+          const targetIdx = ((nextIndex % total) + total) % total;
+          if (targetIdx === highlightModeIndex) return;
+
+          clearTimeout(highlightSwapTimer);
+          clearTimeout(highlightUnlockTimer);
+          isHighlightSwitching = true;
+
+          const outClass = direction < 0 ? "slide-out-right" : "slide-out-left";
+          const inClass = direction < 0 ? "slide-in-right" : "slide-in-left";
+
+          highlightStageEl.classList.remove(
+            "slide-out-left",
+            "slide-out-right",
+            "slide-in-left",
+            "slide-in-right",
+          );
+          highlightStageEl.classList.add(outClass);
+
+          highlightSwapTimer = setTimeout(() => {
+            highlightSwapTimer = null;
+            highlightModeIndex = targetIdx;
+            applyHighlightCardContent(false);
+
+            highlightStageEl.classList.remove(outClass);
+            highlightStageEl.classList.add(inClass);
+            void highlightStageEl.offsetWidth;
+
+            requestAnimationFrame(() => {
+              highlightStageEl.classList.remove(inClass);
+            });
+
+            highlightUnlockTimer = setTimeout(() => {
+              highlightUnlockTimer = null;
+              isHighlightSwitching = false;
+            }, 340);
+          }, 230);
+        }
+
+        function stepHighlightMode(delta) {
+          switchHighlightModeTo(highlightModeIndex + delta, delta);
+        }
+
+        const sortBarEl = document.getElementById("historySortBar");
+        let btnSortBest = document.getElementById("btnSortBest");
+        let btnSortBestLabel = document.getElementById("btnSortBestLabel");
+
+        if (sortBarEl && !btnSortBest) {
+          btnSortBest = document.createElement("button");
+          btnSortBest.type = "button";
+          btnSortBest.id = "btnSortBest";
+          btnSortBest.className = "btn-sort-tab";
+          btnSortBest.innerHTML =
+            '<span class="sort-tab-label" id="btnSortBestLabel">BEST ↓</span>';
+          sortBarEl.appendChild(btnSortBest);
+          btnSortBestLabel = document.getElementById("btnSortBestLabel");
+
+          btnSortBest.addEventListener("click", () => {
+            if (isAnyNavigationLocked() || isModalOpen() || isHistoryResizing) {
+              return;
+            }
+            if (historySortOrder === "best-desc") {
+              setHistorySortOrder("best-asc");
+            } else {
+              setHistorySortOrder("best-desc");
+            }
+          });
+        }
+
+        function updateBestSortButtonLabel(nextText, animate) {
+          if (!btnSortBestLabel) return;
+          if (btnSortBestLabel.textContent === nextText) return;
+          clearTimeout(bestBtnLabelTimer);
+          if (!animate) {
+            btnSortBestLabel.classList.remove("is-swapping");
+            btnSortBestLabel.textContent = nextText;
+            return;
+          }
+          btnSortBestLabel.classList.add("is-swapping");
+          bestBtnLabelTimer = setTimeout(() => {
+            bestBtnLabelTimer = null;
+            btnSortBestLabel.textContent = nextText;
+            requestAnimationFrame(() => {
+              btnSortBestLabel.classList.remove("is-swapping");
+            });
+          }, 190);
+        }
+
+        const baseSyncHistorySortButtons = syncHistorySortButtons;
+        syncHistorySortButtons = function () {
+          baseSyncHistorySortButtons();
+          if (btnSortBest) {
+            const isBestActive =
+              historySortOrder === "best-desc" ||
+              historySortOrder === "best-asc";
+            btnSortBest.classList.toggle("active", isBestActive);
+            if (isBestActive) {
+              lastBestDirection = historySortOrder;
+            }
+            const labelStr =
+              historySortOrder === "best-asc" ? "BEST ↑" : "BEST ↓";
+            updateBestSortButtonLabel(labelStr, true);
+          }
+        };
+
+        const baseResetHistoryViewDefaults = resetHistoryViewDefaults;
+        resetHistoryViewDefaults = function () {
+          highlightModeIndex = 0;
+          lastBestDirection = "best-desc";
+          updateBestSortButtonLabel("BEST ↓", false);
+          baseResetHistoryViewDefaults();
+        };
+
+        setHistorySortOrder = function (order) {
+          if (isAnyNavigationLocked() || isModalOpen() || isHistoryResizing) {
+            return;
+          }
+          if (
+            order !== "latest" &&
+            order !== "oldest" &&
+            order !== "best-desc" &&
+            order !== "best-asc"
+          ) {
+            return;
+          }
+          if (historySortOrder === order) return;
+
+          stopHistoryHoldScroll();
+          cancelHistoryStepScroll();
+
+          historySortOrder = order;
+          historyVisibleLimit = HISTORY_PAGE_SIZE;
+          syncHistorySortButtons();
+          updateStatsUI(true, false);
+        };
+
+        buildMatchHistoryMarkup = function () {
+          if (matchHistory.length === 0) {
+            return '<div style="opacity:0.5; font-size:10px; letter-spacing:1.2px; text-transform:uppercase; padding:18px 0;">NO MATCH HISTORY</div>';
+          }
+
+          const indexedEntries = matchHistory.map((entry, idx) => ({
+            matchNum: idx + 1,
+            entry: entry,
+            norm: normalizeMatchEntry(entry, idx),
+          }));
+
+          if (historySortOrder === "latest") {
+            indexedEntries.reverse();
+          } else if (historySortOrder === "best-desc") {
+            indexedEntries.sort((a, b) => compareBestRun(a.norm, b.norm));
+          } else if (historySortOrder === "best-asc") {
+            indexedEntries.sort((a, b) => compareBestRun(b.norm, a.norm));
+          }
+
+          const visibleEntries = indexedEntries.slice(0, historyVisibleLimit);
+          const remainingCount = indexedEntries.length - visibleEntries.length;
+
+          const rowsHtml = visibleEntries
+            .map(({ matchNum, entry }) => {
+              const entryScore =
+                typeof entry === "object" && entry !== null
+                  ? entry.score
+                  : entry;
+              const entryDuration =
+                typeof entry === "object" &&
+                entry !== null &&
+                typeof entry.duration === "number"
+                  ? formatPlayDuration(entry.duration)
+                  : null;
+              const timeMarkup = entryDuration
+                ? `<span class="history-time-tag">${entryDuration}</span>`
+                : "";
+              return `<div class="history-item"><span class="history-item-left">MATCH ${matchNum}</span><span class="history-item-right">${timeMarkup}<span class="history-score-tag">SCORE: ${entryScore}</span></span></div>`;
+            })
+            .join("");
+
+          if (remainingCount <= 0) {
+            return rowsHtml;
+          }
+
+          const nextBatchCount = Math.min(HISTORY_PAGE_SIZE, remainingCount);
+          const viewMoreHtml = `
+            <div class="history-view-more-wrap">
+              <button type="button" class="btn-history-more" onclick="loadMoreHistory()">
+                VIEW MORE (+${nextBatchCount} • ${remainingCount} LEFT)
+              </button>
+            </div>
+          `;
+
+          return rowsHtml + viewMoreHtml;
+        };
+
+        const baseUpdateStatsUI = updateStatsUI;
+        updateStatsUI = function (
+          animateResize = false,
+          preserveScroll = false,
+        ) {
+          const metrics = computeHighlightMetrics();
+          if (matchHistory.length > 0 && metrics.best) {
+            highScore = metrics.best.score;
+          }
+          baseUpdateStatsUI(animateResize, preserveScroll);
+          applyHighlightCardContent(false);
+        };
+
+        saveGameData = function () {
+          stopPlayTimer(true);
+          const exactDurationMs = Math.max(0, Math.round(accumulatedPlayMs));
+          const finalDurationSec = Math.floor(exactDurationMs / 1000);
+          updateGameTimeOdometer(finalDurationSec);
+
+          totalPlayed++;
+          lastScore = score;
+          matchHistory.push({
+            score: score,
+            duration: finalDurationSec,
+            durationMs: exactDurationMs,
+          });
+
+          const metrics = computeHighlightMetrics();
+          highScore = metrics.best ? metrics.best.score : score;
+
+          localStorage.setItem("zimbarla_game_highscore", highScore);
+          localStorage.setItem("zimbarla_game_played", totalPlayed);
+          localStorage.setItem("zimbarla_game_lastscore", lastScore);
+          localStorage.setItem(
+            "zimbarla_game_history",
+            JSON.stringify(matchHistory),
+          );
+        };
+
+        const baseUpdateOdometerNumber = updateOdometerNumber;
+        updateOdometerNumber = function (
+          container,
+          num,
+          extraDigitClass = "",
+          animateInitial = false,
+        ) {
+          if (!container || container.id !== "liveScoreOdometer") {
+            return baseUpdateOdometerNumber(
+              container,
+              num,
+              extraDigitClass,
+              animateInitial,
+            );
+          }
+
+          const safeNum = Math.max(0, Math.floor(Number(num) || 0));
+          const str = String(safeNum);
+          const activeDigits = Array.from(container.children).filter(
+            (el) =>
+              el.classList.contains("odometer-digit") &&
+              !el.classList.contains("is-collapsing"),
+          );
+
+          if (activeDigits.length === 0 && !animateInitial) {
+            container.innerHTML = "";
+            for (let i = 0; i < str.length; i++) {
+              const d = document.createElement("div");
+              d.className = `odometer-digit ${extraDigitClass}`.trim();
+              d.dataset.val = str[i];
+              d.innerText = str[i];
+              container.appendChild(d);
+            }
+            return;
+          }
+
+          while (activeDigits.length < str.length) {
+            const d = document.createElement("div");
+            d.className =
+              `odometer-digit is-entering ${extraDigitClass}`.trim();
+            d.dataset.val = "";
+            const firstActive = activeDigits[0] || null;
+            container.insertBefore(d, firstActive);
+            activeDigits.unshift(d);
+            void d.offsetWidth;
+            requestAnimationFrame(() => {
+              d.classList.remove("is-entering");
+            });
+          }
+
+          while (activeDigits.length > str.length) {
+            const extraEl = activeDigits.shift();
+            if (extraEl) {
+              extraEl.classList.add("is-collapsing");
+              setTimeout(() => {
+                if (extraEl.parentNode === container) {
+                  extraEl.remove();
+                }
+              }, 480);
+            }
+          }
+
+          for (let i = 0; i < str.length; i++) {
+            updateOdometerDigitEl(activeDigits[i], str[i]);
+          }
+        };
+
+        applyHighlightCardContent(false);
+      })();
     </script>
   </body>
 </html>
