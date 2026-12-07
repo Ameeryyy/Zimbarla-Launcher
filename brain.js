@@ -2535,13 +2535,110 @@
     function mountUniversalScroll() {
       if (!document.body) return;
 
+      const basePreserveTypographyFonts = preserveTypographyFonts;
+      preserveTypographyFonts = function (rootNode) {
+        if (!rootNode || rootNode.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = rootNode.tagName;
+        if (
+          tag === "STYLE" ||
+          tag === "SCRIPT" ||
+          tag === "CANVAS" ||
+          tag === "LINK" ||
+          tag === "META"
+        ) {
+          return;
+        }
+        if (
+          rootNode.classList &&
+          (rootNode.classList.contains("brain-z-cursor-ripple") ||
+            rootNode.classList.contains("brain-z-cursor-layer") ||
+            rootNode.classList.contains("brain-u-scroll-rail") ||
+            rootNode.classList.contains("fog-canvas-gpu"))
+        ) {
+          return;
+        }
+        return basePreserveTypographyFonts(rootNode);
+      };
+
+      const NON_SCROLL_TAGS = {
+        SVG: 1,
+        PATH: 1,
+        RECT: 1,
+        CIRCLE: 1,
+        LINE: 1,
+        POLYLINE: 1,
+        POLYGON: 1,
+        G: 1,
+        SPAN: 1,
+        A: 1,
+        BUTTON: 1,
+        IMG: 1,
+        CANVAS: 1,
+        STYLE: 1,
+        SCRIPT: 1,
+        LINK: 1,
+        META: 1,
+        H1: 1,
+        H2: 1,
+        H3: 1,
+        H4: 1,
+        H5: 1,
+        H6: 1,
+        P: 1,
+        LABEL: 1,
+        LI: 1,
+        INPUT: 1,
+        TEXTAREA: 1,
+        BR: 1,
+        HR: 1,
+        STRONG: 1,
+        EM: 1,
+      };
+
+      const baseIsExcludedInnerScroller = isExcludedInnerScroller;
+      isExcludedInnerScroller = function (el) {
+        if (!el || el.nodeType !== Node.ELEMENT_NODE) return true;
+        if (NON_SCROLL_TAGS[el.tagName]) return true;
+        return baseIsExcludedInnerScroller(el);
+      };
+
+      findDefaultInnerScroller = function (scopeRoot, primaryEl) {
+        const root = scopeRoot || document.body;
+        if (!root) return null;
+        const candidates = root.querySelectorAll(
+          "div, aside, ul, ol, section, article",
+        );
+        let bestEl = null;
+        let bestArea = 0;
+
+        for (let i = 0; i < candidates.length; i++) {
+          const el = candidates[i];
+          if (el === primaryEl) continue;
+          if (!isElementVisiblyScrollable(el)) continue;
+          const rect = el.getBoundingClientRect();
+          const area = rect.width * rect.height;
+          if (area > bestArea) {
+            bestArea = area;
+            bestEl = el;
+          }
+        }
+        return bestEl;
+      };
+
       const primaryCtrl = createScrollRailController(false);
       const innerCtrl = createScrollRailController(true);
+      primaryCtrl.rail.setAttribute("data-brain-display", "true");
+      innerCtrl.rail.setAttribute("data-brain-display", "true");
       document.body.appendChild(primaryCtrl.rail);
       document.body.appendChild(innerCtrl.rail);
 
       let syncRafId = null;
+      let scrollGeoRafId = null;
+      let debounceRefreshTimer = null;
       let activeScopeRoot = null;
+      let knownHasInnerScroller = false;
+      let lastPointerTarget = null;
+      let lastScrollEventMs = 0;
 
       function refreshPrimary() {
         const targetInfo = getPrimaryScrollTarget();
@@ -2557,20 +2654,55 @@
 
         if (curInnerValid) {
           innerCtrl.syncGeometry();
+          knownHasInnerScroller = true;
         } else {
           const fallbackInner = findDefaultInnerScroller(
             activeScopeRoot,
             targetInfo.el,
           );
           innerCtrl.setTarget(fallbackInner);
+          knownHasInnerScroller = Boolean(fallbackInner);
         }
       }
 
       function scheduleRefresh() {
+        clearTimeout(debounceRefreshTimer);
+        debounceRefreshTimer = null;
         if (syncRafId !== null) return;
         syncRafId = requestAnimationFrame(function () {
           syncRafId = null;
           refreshPrimary();
+        });
+      }
+
+      function scheduleDebouncedRefresh(delayMs) {
+        if (syncRafId !== null) return;
+        clearTimeout(debounceRefreshTimer);
+        const wait = Math.max(80, delayMs || 160);
+        debounceRefreshTimer = setTimeout(function () {
+          debounceRefreshTimer = null;
+          if (Date.now() - lastScrollEventMs < 180) {
+            scheduleDebouncedRefresh(200);
+            return;
+          }
+          scheduleRefresh();
+        }, wait);
+      }
+
+      function scheduleScrollGeometrySync(pulsePrimary) {
+        if (pulsePrimary) {
+          primaryCtrl.pulseActive();
+        }
+        if (scrollGeoRafId !== null) return;
+        scrollGeoRafId = requestAnimationFrame(function () {
+          scrollGeoRafId = null;
+          const pTarget = primaryCtrl.getTarget();
+          if (pTarget) {
+            primaryCtrl.syncGeometry();
+          }
+          if (innerCtrl.getTarget()) {
+            innerCtrl.syncGeometry();
+          }
         });
       }
 
@@ -2584,7 +2716,10 @@
         ) {
           if (cur === primaryEl) return null;
           if (activeScopeRoot && !activeScopeRoot.contains(cur)) return null;
-          if (isElementVisiblyScrollable(cur)) {
+          if (
+            !NON_SCROLL_TAGS[cur.tagName] &&
+            isElementVisiblyScrollable(cur)
+          ) {
             return cur;
           }
           cur = cur.parentElement;
@@ -2592,16 +2727,54 @@
         return null;
       }
 
+      function isIgnorableMutationTarget(t) {
+        if (!t || t.nodeType !== Node.ELEMENT_NODE) return true;
+        if (t === document.body || t === document.documentElement) return false;
+        const cl = t.classList;
+        if (
+          cl &&
+          (cl.contains("hover-intent") ||
+            cl.contains("top-nav-link") ||
+            cl.contains("platform-btn") ||
+            cl.contains("hero-heading") ||
+            cl.contains("heading-timer-fill") ||
+            cl.contains("morph-brand") ||
+            cl.contains("brand-upper") ||
+            cl.contains("brand-lower") ||
+            cl.contains("scroll-cue") ||
+            cl.contains("intro-cue-stage") ||
+            cl.contains("fog-stage") ||
+            cl.contains("fog-cloud") ||
+            cl.contains("fog-canvas-gpu") ||
+            cl.contains("odometer-digit") ||
+            cl.contains("odometer-strip") ||
+            cl.contains("brain-z-cursor-layer") ||
+            cl.contains("brain-z-cursor-ripple") ||
+            cl.contains("brain-u-scroll-rail") ||
+            cl.contains("platform-visual"))
+        ) {
+          return true;
+        }
+        if (
+          t.closest &&
+          (t.closest(".brain-u-scroll-rail") ||
+            t.closest(".brain-z-cursor-layer") ||
+            t.closest(".fog-stage"))
+        ) {
+          return true;
+        }
+        return false;
+      }
+
       window.addEventListener(
         "scroll",
         function () {
+          lastScrollEventMs = Date.now();
           const pTarget = primaryCtrl.getTarget();
           if (pTarget && isDocScroller(pTarget)) {
-            primaryCtrl.pulseActive();
-            primaryCtrl.syncGeometry();
-          }
-          if (innerCtrl.getTarget()) {
-            innerCtrl.syncGeometry();
+            scheduleScrollGeometrySync(true);
+          } else if (innerCtrl.getTarget()) {
+            scheduleScrollGeometrySync(false);
           }
         },
         { passive: true },
@@ -2612,17 +2785,14 @@
         function (e) {
           const scrolledEl = e.target;
           if (!scrolledEl) return;
+          lastScrollEventMs = Date.now();
           const pTarget = primaryCtrl.getTarget();
           if (
             scrolledEl === document ||
             scrolledEl === pTarget ||
             (isDocScroller(pTarget) && scrolledEl === document.documentElement)
           ) {
-            primaryCtrl.pulseActive();
-            primaryCtrl.syncGeometry();
-            if (innerCtrl.getTarget()) {
-              innerCtrl.syncGeometry();
-            }
+            scheduleScrollGeometrySync(true);
             return;
           }
           if (
@@ -2632,6 +2802,7 @@
           ) {
             innerCtrl.setTarget(scrolledEl);
             innerCtrl.pulseActive();
+            knownHasInnerScroller = true;
           }
         },
         { passive: true, capture: true },
@@ -2640,28 +2811,19 @@
       document.addEventListener(
         "pointermove",
         function (e) {
-          if (innerCtrl.isBusy()) return;
-          if (e.target && typeof e.target.closest === "function") {
-            if (e.target.closest(".brain-u-scroll-rail.is-inner-rail")) return;
+          if (!knownHasInnerScroller || innerCtrl.isBusy()) return;
+          const target = e.target;
+          if (target === lastPointerTarget) return;
+          lastPointerTarget = target;
+          if (target && typeof target.closest === "function") {
+            if (target.closest(".brain-u-scroll-rail.is-inner-rail")) return;
           }
-          const foundInner = findInnerScrollableFromNode(e.target);
+          const foundInner = findInnerScrollableFromNode(target);
           if (foundInner) {
             innerCtrl.setTarget(foundInner);
             innerCtrl.setBoxHover(true);
           } else {
             innerCtrl.setBoxHover(false);
-            const curInner = innerCtrl.getTarget();
-            if (
-              !curInner ||
-              !isElementVisiblyScrollable(curInner) ||
-              (activeScopeRoot && !activeScopeRoot.contains(curInner))
-            ) {
-              const fallbackInner = findDefaultInnerScroller(
-                activeScopeRoot,
-                primaryCtrl.getTarget(),
-              );
-              innerCtrl.setTarget(fallbackInner);
-            }
           }
         },
         { passive: true },
@@ -2676,24 +2838,39 @@
       }
 
       if (typeof ResizeObserver === "function") {
-        const ro = new ResizeObserver(scheduleRefresh);
+        const ro = new ResizeObserver(function () {
+          scheduleDebouncedRefresh(140);
+        });
         ro.observe(document.documentElement);
         ro.observe(document.body);
       }
 
       const mo = new MutationObserver(function (mutations) {
+        let immediateNeeded = false;
+        let debouncedNeeded = false;
         for (let i = 0; i < mutations.length; i++) {
-          const t = mutations[i].target;
-          if (
-            t &&
-            t.nodeType === Node.ELEMENT_NODE &&
-            t.closest &&
-            t.closest(".brain-u-scroll-rail")
-          ) {
+          const m = mutations[i];
+          const t = m.target;
+          if (isIgnorableMutationTarget(t)) {
             continue;
           }
+          if (
+            t === document.body ||
+            (t.classList &&
+              (t.classList.contains("modal-overlay") ||
+                t.classList.contains("profile-drawer-overlay") ||
+                t.classList.contains("brain-offline-overlay") ||
+                t.classList.contains("login-overlay")))
+          ) {
+            immediateNeeded = true;
+            break;
+          }
+          debouncedNeeded = true;
+        }
+        if (immediateNeeded) {
           scheduleRefresh();
-          break;
+        } else if (debouncedNeeded) {
+          scheduleDebouncedRefresh(180);
         }
       });
 
